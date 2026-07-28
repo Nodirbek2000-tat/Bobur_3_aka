@@ -2,7 +2,7 @@
 services:
   postgres:
     image: postgres:15-alpine
-    container_name: SamAuth_DB
+    container_name: Bobur3_DB
     environment:
       POSTGRES_DB: survey_bot3
       POSTGRES_USER: postgres
@@ -20,7 +20,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: SamAuth_Bot
+    container_name: SaAuth_DB2
     environment:
       - BOT_TOKEN=${BOT_TOKEN}
       - DB_HOST=postgres

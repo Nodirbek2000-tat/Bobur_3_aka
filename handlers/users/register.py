@@ -13,7 +13,9 @@ import io
 from loader import dp, db, bot
 from states.states import RegisterState
 from utils.subscription import check_and_request_subscription
-from keyboards.inline.buttons import get_options_keyboard, get_confirm_response_keyboard
+from keyboards.inline.buttons import (
+    get_options_keyboard, get_confirm_response_keyboard, get_answer_extra_keyboard
+)
 
 
 @dp.callback_query_handler(text="user:register", state='*')
@@ -147,6 +149,9 @@ async def send_question(message: types.Message, state: FSMContext, edit: bool = 
     question_num = current + 1
     total = len(fields)
 
+    allow_skip = bool(field.get('allow_skip'))
+    allow_finish = bool(field.get('allow_finish'))
+
     text = (
         f"📋 <b>{data['survey_name']}</b>\n\n"
         f"❓ Savol {question_num}/{total}:\n\n"
@@ -154,30 +159,25 @@ async def send_question(message: types.Message, state: FSMContext, edit: bool = 
     )
 
     if field['field_type'] == 'choice' and field['options']:
-        keyboard = get_options_keyboard(field['options'], current)
+        base = get_options_keyboard(field['options'], current)
+        keyboard = get_answer_extra_keyboard(current, allow_skip, allow_finish, base_keyboard=base)
         if edit:
             await message.edit_text(text, reply_markup=keyboard)
         else:
             await message.answer(text, reply_markup=keyboard)
+        return
 
-    elif field['field_type'] == 'photo':
+    if field['field_type'] == 'photo':
         text += "\n\n📷 Rasm yuboring:"
-        if edit:
-            await message.edit_text(text)
-        else:
-            await message.answer(text)
-
     elif field['field_type'] == 'location':
         text += "\n\n📍 Lokatsiyani yuboring:"
-        if edit:
-            await message.edit_text(text)
-        else:
-            await message.answer(text)
+
+    keyboard = get_answer_extra_keyboard(current, allow_skip, allow_finish)
+
+    if edit:
+        await message.edit_text(text, reply_markup=keyboard)
     else:
-        if edit:
-            await message.edit_text(text)
-        else:
-            await message.answer(text)
+        await message.answer(text, reply_markup=keyboard)
 
 
 async def show_confirmation(message: types.Message, state: FSMContext, edit: bool = False):
@@ -233,6 +233,44 @@ async def process_choice_answer(callback: types.CallbackQuery, state: FSMContext
 
     await send_question(callback.message, state, edit=True)
     await callback.answer()
+
+
+@dp.callback_query_handler(lambda c: c.data.startswith("skip_q:"), state=RegisterState.answering)
+async def skip_question(callback: types.CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    current = data['current_field']
+    field_order = int(callback.data.split(":")[1])
+
+    if field_order != current:
+        await callback.answer("Bu savol allaqachon o'tib ketgan.", show_alert=True)
+        return
+
+    field = data['fields'][current]
+    if not field.get('allow_skip'):
+        await callback.answer()
+        return
+
+    # Javob saqlanmaydi — savol bo'sh qoladi (Word'da chiqmaydi, Excel'da bo'sh)
+    await state.update_data(current_field=current + 1)
+
+    await send_question(callback.message, state, edit=True)
+    await callback.answer("⏭ O'tkazib yuborildi")
+
+
+@dp.callback_query_handler(text="finish_survey", state=RegisterState.answering)
+async def finish_survey_early(callback: types.CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    current = data['current_field']
+    field = data['fields'][current]
+
+    if not field.get('allow_finish'):
+        await callback.answer()
+        return
+
+    # So'rovnomani shu yerda yakunlaymiz — qolgan savollar berilmaydi.
+    # Faqat shu paytgacha to'ldirilgan javoblar saqlanadi.
+    await show_confirmation(callback.message, state, edit=True)
+    await callback.answer("🏁 So'rovnoma yakunlandi")
 
 
 @dp.message_handler(chat_type=types.ChatType.PRIVATE, state=RegisterState.answering,
@@ -349,6 +387,10 @@ async def generate_word_document(user_id: int, response_data: dict, fields: list
         answer = response_data.get(column_name, "")
 
         if field['field_type'] == 'location':
+            continue
+
+        # O'tkazib yuborilgan yoki to'ldirilmagan savollar Word'da chiqmaydi
+        if not answer:
             continue
 
         p = doc.add_paragraph()

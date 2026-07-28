@@ -447,6 +447,54 @@ def get_field_type_keyboard():
     return keyboard
 
 
+def get_field_extra_keyboard(allow_skip: bool = False, allow_finish: bool = False):
+    """Savol uchun qo'shimcha sozlamalar (skip / so'rovnomani tugatish)"""
+    keyboard = InlineKeyboardMarkup(row_width=1)
+
+    skip_icon = "✅" if allow_skip else "⬜️"
+    finish_icon = "✅" if allow_finish else "⬜️"
+
+    keyboard.add(
+        InlineKeyboardButton(
+            f"{skip_icon} O'tkazib yuborish (skip)",
+            callback_data="field_extra:toggle_skip"
+        )
+    )
+    keyboard.add(
+        InlineKeyboardButton(
+            f"{finish_icon} So'rovnomani tugatish",
+            callback_data="field_extra:toggle_finish"
+        )
+    )
+    keyboard.add(
+        InlineKeyboardButton("➡️ Davom etish", callback_data="field_extra:done")
+    )
+    return keyboard
+
+
+def get_answer_extra_keyboard(field_order: int, allow_skip: bool = False,
+                              allow_finish: bool = False, base_keyboard=None):
+    """So'rovnomaga javob berishda skip / tugatish tugmalarini qo'shish.
+
+    Agar hech qanday qo'shimcha tugma bo'lmasa None qaytaradi.
+    base_keyboard berilsa (variantlar tugmasi), tugmalar uning oxiriga qo'shiladi.
+    """
+    if not allow_skip and not allow_finish:
+        return base_keyboard
+
+    keyboard = base_keyboard if base_keyboard is not None else InlineKeyboardMarkup(row_width=1)
+
+    if allow_skip:
+        keyboard.add(
+            InlineKeyboardButton("⏭ O'tkazib yuborish", callback_data=f"skip_q:{field_order}")
+        )
+    if allow_finish:
+        keyboard.add(
+            InlineKeyboardButton("🏁 So'rovnomani tugatish", callback_data="finish_survey")
+        )
+    return keyboard
+
+
 def get_add_more_fields_keyboard():
     """Yana ustun qo'shish"""
     keyboard = InlineKeyboardMarkup(row_width=2)

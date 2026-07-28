@@ -43,6 +43,7 @@ class SurveyCreateState(StatesGroup):
     question_text = State()     # Savol matni
     field_type = State()        # Maydon turi (text/choice/photo/location)
     add_option = State()        # Variant qo'shish
+    field_extra = State()       # Skip / So'rovnomani tugatish sozlamalari
     file_name = State()         # Fayl nomi
 
 

@@ -10,9 +10,77 @@ from states.states import SurveyCreateState
 from keyboards.inline.buttons import (
     get_surveys_menu, get_field_type_keyboard,
     get_add_more_fields_keyboard, get_add_option_keyboard,
-    get_survey_confirm_keyboard
+    get_survey_confirm_keyboard, get_field_extra_keyboard
 )
 from handlers.users.admin_panel import is_admin
+
+
+def _field_type_label(field_type: str, options=None) -> str:
+    if field_type == 'text':
+        return "📝 Matn"
+    elif field_type == 'choice':
+        return f"🔘 {len(options)} variant" if options else "🔘 Variantlar"
+    elif field_type == 'photo':
+        return "📷 Rasm"
+    elif field_type == 'location':
+        return "📍 Lokatsiya"
+    return "❓ Noma'lum"
+
+
+async def show_field_extra_menu(callback: types.CallbackQuery, state: FSMContext):
+    """Savol turi tanlangandan keyin skip / tugatish sozlamalari menyusi"""
+    data = await state.get_data()
+    current_field = data.get('current_field', {})
+
+    allow_skip = current_field.get('allow_skip', False)
+    allow_finish = current_field.get('allow_finish', False)
+
+    text = (
+        f"📌 <b>Ustun:</b> {current_field.get('column_name', '')}\n"
+        f"📋 <b>Tur:</b> {_field_type_label(current_field.get('field_type'), current_field.get('options'))}\n\n"
+        "⚙️ <b>Qo'shimcha sozlamalar</b>\n\n"
+        "Bu savol uchun tugmalarni tanlang. Belgilangani (✅) so'rovnomani "
+        "to'ldirayotgan foydalanuvchiga ko'rinadi:\n\n"
+        "⏭ <b>O'tkazib yuborish</b> — foydalanuvchi bu savolni tashlab ketishi mumkin.\n"
+        "🏁 <b>So'rovnomani tugatish</b> — foydalanuvchi shu savolda so'rovnomani tugatishi mumkin.\n\n"
+        "Ikkovini ham yoqishingiz mumkin. Tayyor bo'lsa «Davom etish»ni bosing."
+    )
+
+    await callback.message.edit_text(
+        text,
+        reply_markup=get_field_extra_keyboard(allow_skip, allow_finish)
+    )
+
+
+async def finalize_field(callback: types.CallbackQuery, state: FSMContext):
+    """current_field'ni fields ro'yxatiga qo'shib, keyingi menyuni ko'rsatish"""
+    data = await state.get_data()
+    current_field = data.get('current_field', {})
+
+    fields = data.get('fields', [])
+    fields.append(current_field)
+
+    await state.update_data(
+        fields=fields,
+        current_field={},
+        current_options=[]
+    )
+
+    text = "✅ <b>Ustun qo'shildi!</b>\n\n"
+    text += "📋 <b>Qo'shilgan ustunlar:</b>\n"
+
+    for i, f in enumerate(fields, 1):
+        label = _field_type_label(f['field_type'], f.get('options'))
+        marks = ""
+        if f.get('allow_skip'):
+            marks += " ⏭"
+        if f.get('allow_finish'):
+            marks += " 🏁"
+        text += f"{i}. {f['column_name']} ({label}){marks}\n"
+
+    text += "\nYana ustun qo'shasizmi?"
+
+    await callback.message.edit_text(text, reply_markup=get_add_more_fields_keyboard())
 
 
 @dp.callback_query_handler(text="admin:surveys", state='*')
@@ -116,36 +184,13 @@ async def process_field_type_text(callback: types.CallbackQuery, state: FSMConte
     current_field = data.get('current_field', {})
     current_field['field_type'] = 'text'
     current_field['options'] = None
+    current_field.setdefault('allow_skip', False)
+    current_field.setdefault('allow_finish', False)
 
-    fields = data.get('fields', [])
-    fields.append(current_field)
+    await state.update_data(current_field=current_field)
 
-    await state.update_data(
-        fields=fields,
-        current_field={},
-        current_options=[]
-    )
-
-    text = "✅ <b>Ustun qo'shildi!</b>\n\n"
-    text += "📋 <b>Qo'shilgan ustunlar:</b>\n"
-
-    for i, f in enumerate(fields, 1):
-        if f['field_type'] == 'text':
-            field_type = "📝 Matn"
-        elif f['field_type'] == 'choice':
-            field_type = "🔘 Variantlar"
-        elif f['field_type'] == 'photo':
-            field_type = "📷 Rasm"
-        elif f['field_type'] == 'location':
-            field_type = "📍 Lokatsiya"
-        else:
-            field_type = "❓ Noma'lum"
-
-        text += f"{i}. {f['column_name']} ({field_type})\n"
-
-    text += "\nYana ustun qo'shasizmi?"
-
-    await callback.message.edit_text(text, reply_markup=get_add_more_fields_keyboard())
+    await show_field_extra_menu(callback, state)
+    await SurveyCreateState.field_extra.set()
     await callback.answer()
 
 
@@ -177,36 +222,13 @@ async def process_field_type_photo(callback: types.CallbackQuery, state: FSMCont
     current_field = data.get('current_field', {})
     current_field['field_type'] = 'photo'
     current_field['options'] = None
+    current_field.setdefault('allow_skip', False)
+    current_field.setdefault('allow_finish', False)
 
-    fields = data.get('fields', [])
-    fields.append(current_field)
+    await state.update_data(current_field=current_field)
 
-    await state.update_data(
-        fields=fields,
-        current_field={},
-        current_options=[]
-    )
-
-    text = "✅ <b>Ustun qo'shildi!</b>\n\n"
-    text += "📋 <b>Qo'shilgan ustunlar:</b>\n"
-
-    for i, f in enumerate(fields, 1):
-        if f['field_type'] == 'text':
-            field_type = "📝 Matn"
-        elif f['field_type'] == 'choice':
-            field_type = "🔘 Variantlar"
-        elif f['field_type'] == 'photo':
-            field_type = "📷 Rasm"
-        elif f['field_type'] == 'location':
-            field_type = "📍 Lokatsiya"
-        else:
-            field_type = "❓ Noma'lum"
-
-        text += f"{i}. {f['column_name']} ({field_type})\n"
-
-    text += "\nYana ustun qo'shasizmi?"
-
-    await callback.message.edit_text(text, reply_markup=get_add_more_fields_keyboard())
+    await show_field_extra_menu(callback, state)
+    await SurveyCreateState.field_extra.set()
     await callback.answer()
 
 
@@ -216,36 +238,13 @@ async def process_field_type_location(callback: types.CallbackQuery, state: FSMC
     current_field = data.get('current_field', {})
     current_field['field_type'] = 'location'
     current_field['options'] = None
+    current_field.setdefault('allow_skip', False)
+    current_field.setdefault('allow_finish', False)
 
-    fields = data.get('fields', [])
-    fields.append(current_field)
+    await state.update_data(current_field=current_field)
 
-    await state.update_data(
-        fields=fields,
-        current_field={},
-        current_options=[]
-    )
-
-    text = "✅ <b>Ustun qo'shildi!</b>\n\n"
-    text += "📋 <b>Qo'shilgan ustunlar:</b>\n"
-
-    for i, f in enumerate(fields, 1):
-        if f['field_type'] == 'text':
-            field_type = "📝 Matn"
-        elif f['field_type'] == 'choice':
-            field_type = "🔘 Variantlar"
-        elif f['field_type'] == 'photo':
-            field_type = "📷 Rasm"
-        elif f['field_type'] == 'location':
-            field_type = "📍 Lokatsiya"
-        else:
-            field_type = "❓ Noma'lum"
-
-        text += f"{i}. {f['column_name']} ({field_type})\n"
-
-    text += "\nYana ustun qo'shasizmi?"
-
-    await callback.message.edit_text(text, reply_markup=get_add_more_fields_keyboard())
+    await show_field_extra_menu(callback, state)
+    await SurveyCreateState.field_extra.set()
     await callback.answer()
 
 
@@ -290,31 +289,49 @@ async def callback_finish_options(callback: types.CallbackQuery, state: FSMConte
         return
 
     current_field['options'] = options
+    current_field.setdefault('allow_skip', False)
+    current_field.setdefault('allow_finish', False)
 
-    fields = data.get('fields', [])
-    fields.append(current_field)
+    await state.update_data(current_field=current_field)
 
-    await state.update_data(
-        fields=fields,
-        current_field={},
-        current_options=[]
-    )
+    await show_field_extra_menu(callback, state)
+    await SurveyCreateState.field_extra.set()
+    await callback.answer()
 
-    text = "✅ <b>Ustun qo'shildi!</b>\n\n"
-    text += "📋 <b>Qo'shilgan ustunlar:</b>\n"
-    for i, f in enumerate(fields, 1):
-        if f['field_type'] == 'text':
-            text += f"{i}. {f['column_name']} (📝 Matn)\n"
-        elif f['field_type'] == 'choice':
-            text += f"{i}. {f['column_name']} (🔘 {len(f['options'])} variant)\n"
-        elif f['field_type'] == 'photo':
-            text += f"{i}. {f['column_name']} (📷 Rasm)\n"
-        elif f['field_type'] == 'location':
-            text += f"{i}. {f['column_name']} (📍 Lokatsiya)\n"
 
-    text += "\nYana ustun qo'shasizmi?"
+@dp.callback_query_handler(text="field_extra:toggle_skip", state=SurveyCreateState.field_extra)
+async def callback_toggle_skip(callback: types.CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    current_field = data.get('current_field', {})
+    current_field['allow_skip'] = not current_field.get('allow_skip', False)
 
-    await callback.message.edit_text(text, reply_markup=get_add_more_fields_keyboard())
+    await state.update_data(current_field=current_field)
+    await show_field_extra_menu(callback, state)
+
+    if current_field['allow_skip']:
+        await callback.answer("✅ O'tkazib yuborish qo'shildi")
+    else:
+        await callback.answer("⬜️ O'tkazib yuborish olib tashlandi")
+
+
+@dp.callback_query_handler(text="field_extra:toggle_finish", state=SurveyCreateState.field_extra)
+async def callback_toggle_finish(callback: types.CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    current_field = data.get('current_field', {})
+    current_field['allow_finish'] = not current_field.get('allow_finish', False)
+
+    await state.update_data(current_field=current_field)
+    await show_field_extra_menu(callback, state)
+
+    if current_field['allow_finish']:
+        await callback.answer("✅ So'rovnomani tugatish qo'shildi")
+    else:
+        await callback.answer("⬜️ So'rovnomani tugatish olib tashlandi")
+
+
+@dp.callback_query_handler(text="field_extra:done", state=SurveyCreateState.field_extra)
+async def callback_field_extra_done(callback: types.CallbackQuery, state: FSMContext):
+    await finalize_field(callback, state)
     await SurveyCreateState.field_type.set()
     await callback.answer()
 
@@ -430,7 +447,9 @@ async def callback_confirm_create(callback: types.CallbackQuery, state: FSMConte
             column_name=field['column_name'],
             question_text=field['question_text'],
             field_type=field['field_type'],
-            options=field.get('options')
+            options=field.get('options'),
+            allow_skip=field.get('allow_skip', False),
+            allow_finish=field.get('allow_finish', False)
         )
 
     await state.finish()

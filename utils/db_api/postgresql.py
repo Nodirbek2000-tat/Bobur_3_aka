@@ -146,10 +146,23 @@ class Database:
             column_name VARCHAR(255) NOT NULL,
             question_text TEXT NOT NULL,
             field_type VARCHAR(50) DEFAULT 'text',
-            options TEXT[] NULL
+            options TEXT[] NULL,
+            allow_skip BOOLEAN DEFAULT FALSE,
+            allow_finish BOOLEAN DEFAULT FALSE
         );
         """
         await self.execute(sql, execute=True)
+
+    async def migrate_survey_fields(self):
+        """Eski bazalarga yangi ustunlarni qo'shish (skip / tugatish)"""
+        await self.execute(
+            "ALTER TABLE survey_fields ADD COLUMN IF NOT EXISTS allow_skip BOOLEAN DEFAULT FALSE;",
+            execute=True
+        )
+        await self.execute(
+            "ALTER TABLE survey_fields ADD COLUMN IF NOT EXISTS allow_finish BOOLEAN DEFAULT FALSE;",
+            execute=True
+        )
 
     async def create_table_survey_responses(self):
         sql = """
@@ -183,6 +196,7 @@ class Database:
         await self.create_table_survey_fields()
         await self.create_table_survey_responses()
         await self.create_table_settings()
+        await self.migrate_survey_fields()
 
     # ==================== USERS ====================
 
@@ -436,15 +450,17 @@ class Database:
             column_name: str,
             question_text: str,
             field_type: str = 'text',
-            options: List[str] = None
+            options: List[str] = None,
+            allow_skip: bool = False,
+            allow_finish: bool = False
     ):
         sql = """
-        INSERT INTO survey_fields (survey_id, field_order, column_name, question_text, field_type, options) 
-        VALUES ($1, $2, $3, $4, $5, $6) 
+        INSERT INTO survey_fields (survey_id, field_order, column_name, question_text, field_type, options, allow_skip, allow_finish)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         RETURNING *;
         """
         return await self.execute(sql, survey_id, field_order, column_name, question_text, field_type, options,
-                                  fetchrow=True)
+                                  allow_skip, allow_finish, fetchrow=True)
 
     async def get_survey_fields(self, survey_id: int):
         sql = "SELECT * FROM survey_fields WHERE survey_id = $1 ORDER BY field_order;"
